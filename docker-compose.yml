@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # PostgreSQL база данных
+  postgres:
+    image: postgres:15-alpine
+    container_name: zakupki_postgres
+    restart: unless-stopped
+    environment:
+      # Создаем стандартного суперпользователя postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      # Создаем рабочую базу данных для приложения
+      POSTGRES_DB: zakupki_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init-db:/docker-entrypoint-initdb.d
+    networks:
+      - zakupki_network
+
+  # Redis для Socket.IO и кэширования
+  redis:
+    image: redis:7-alpine
+    container_name: zakupki_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - zakupki_network
+
+  # Backend API (NestJS) - будет добавлен позже
+  # backend:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: zakupki_backend
+  #   restart: unless-stopped
+  #   ports:
+  #     - "4000:4000"
+  #   environment:
+  #     DATABASE_URL: postgresql://zakupki_user:zakupki_password@postgres:5432/zakupki_db
+  #     REDIS_URL: redis://redis:6379
+  #   depends_on:
+  #     - postgres
+  #     - redis
+  #   networks:
+  #     - zakupki_network
+
+  # Frontend (Next.js) - будет добавлен позже
+  # frontend:
+  #   build:
+  #     context: ./frontend
+  #     dockerfile: Dockerfile
+  #   container_name: zakupki_frontend
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     NEXT_PUBLIC_API_URL: http://localhost:4000
+  #   depends_on:
+  #     - backend
+  #   networks:
+  #     - zakupki_network
+
+# Именованые тома для данных
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# Сеть для связи между контейнерами
+networks:
+  zakupki_network:
+    driver: bridge

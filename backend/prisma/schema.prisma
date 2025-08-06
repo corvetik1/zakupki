@@ -1,0 +1,112 @@
+// Prisma схема для системы управления закупками
+// Техническое задание: User/Admin роли, закупки, поставщики, аудит-лог
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Роли пользователей
+enum UserRole {
+  USER
+  ADMIN
+}
+
+// Пользователи системы
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String   // Argon2 хеш
+  role      UserRole @default(USER)
+  avatar    String?  // URL аватара
+  
+  // Временные метки
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Связи
+  procurements Procurement[] // Закупки пользователя
+  auditLogs    AuditLog[]    // Лог действий пользователя
+  
+  // Индексы для производительности
+  @@map("users")
+}
+
+// Закупки (карточки тендеров)
+model Procurement {
+  id          String   @id @default(cuid())
+  title       String   // Название закупки
+  description String?  // Описание
+  status      String   @default("active") // Статус закупки
+  
+  // Временные метки
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Связи
+  ownerId   String
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  suppliers Supplier[] // Поставщики закупки
+  
+  // Индексы для производительности (группировка по дате, поиск)
+  @@index([ownerId])
+  @@index([createdAt])
+  @@index([title])
+  @@map("procurements")
+}
+
+// Поставщики (контрагенты)
+model Supplier {
+  id       String  @id @default(cuid())
+  name     String  // Название поставщика
+  website  String? // Сайт поставщика
+  email    String? // Email контакт
+  phone    String? // Телефон
+  notes    String? // Заметки
+  
+  // КП статусы (ключевые поля по ТЗ)
+  sentKpRequest    Boolean @default(false) // Флаг "Запрос КП"
+  receivedKpOffer  Boolean @default(false) // Флаг "Получено КП"
+  
+  // Временные метки
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Связи
+  procurementId String
+  procurement   Procurement @relation(fields: [procurementId], references: [id], onDelete: Cascade)
+  
+  // Индексы для производительности (поиск, фильтры)
+  @@index([procurementId])
+  @@index([name])
+  @@index([sentKpRequest, receivedKpOffer])
+  @@map("suppliers")
+}
+
+// Аудит-лог для Admin (отслеживание изменений)
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String   // Тип действия (CREATE, UPDATE, DELETE)
+  entity    String   // Сущность (Procurement, Supplier)
+  entityId  String   // ID сущности
+  changes   Json?    // JSON с изменениями
+  
+  // Временные метки
+  createdAt DateTime @default(now())
+  
+  // Связи
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+  
+  // Индексы для производительности (Admin просмотр логов)
+  @@index([userId])
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
